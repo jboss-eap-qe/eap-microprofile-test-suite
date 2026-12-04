@@ -37,6 +37,13 @@ public class EnableLRASetupTask implements MicroProfileServerSetupTask {
                 client.execute(String.format("/subsystem=%s:add", SUBSYSTEM_LRA_PARTICIPANT))
                         .assertSuccess();
             }
+            // the default coordinator URL points to port 8080, the server might be listening elsewhere
+            final int httpPort = client
+                    .execute("/socket-binding-group=standard-sockets/socket-binding=http:read-attribute(name=bound-port)")
+                    .intValue();
+            client.execute(String.format(
+                    "/subsystem=%s:write-attribute(name=lra-coordinator-url, value=http://localhost:%d/lra-coordinator/lra-coordinator)",
+                    SUBSYSTEM_LRA_PARTICIPANT, httpPort)).assertSuccess();
             new Administration(client).reload();
         }
     }

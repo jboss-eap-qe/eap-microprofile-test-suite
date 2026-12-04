@@ -1,1 +1,2 @@
 org.jboss.eap.qe.microprofile.tooling.server.configuration.arquillian.ArquillianConfigurationExtension
+org.jboss.eap.qe.microprofile.tooling.server.configuration.ports.PortAllocationExtension

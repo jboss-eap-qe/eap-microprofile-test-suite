@@ -4,7 +4,6 @@ import static org.hamcrest.Matchers.containsString;
 
 import java.io.IOException;
 import java.net.URISyntaxException;
-import java.net.URL;
 import java.util.Map;
 
 import org.jboss.arquillian.container.test.api.RunAsClient;
@@ -75,7 +74,7 @@ public class ProcessingRulesWithResolvedConflictsTest extends ProcessingRulesTes
             try {
                 final String element = "externalDocs";
                 final ValidatableResponse openApiResponse = MicroProfileOpenApiTestUtils.getGeneratedOpenApi(
-                        new URL("http://localhost:8080/openapi"))
+                        openApiUrl())
                         .body(containsString(element + ":"));
                 final String responseContent = openApiResponse.extract().asString();
                 Map<String, Object> externalDocs = MicroProfileOpenApiTestUtils.getGeneratedRootElement(responseContent,

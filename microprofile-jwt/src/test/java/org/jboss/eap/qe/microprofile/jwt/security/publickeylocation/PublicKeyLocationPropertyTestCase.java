@@ -27,6 +27,7 @@ import org.jboss.eap.qe.microprofile.jwt.auth.tool.RsaKeyTool;
 import org.jboss.eap.qe.microprofile.jwt.testapp.Endpoints;
 import org.jboss.eap.qe.microprofile.jwt.testapp.jaxrs.JaxRsTestApplication;
 import org.jboss.eap.qe.microprofile.jwt.testapp.jaxrs.SecuredJaxRsEndpoint;
+import org.jboss.eap.qe.microprofile.tooling.server.configuration.ports.Ports;
 import org.jboss.shrinkwrap.api.ShrinkWrap;
 import org.jboss.shrinkwrap.api.asset.StringAsset;
 import org.jboss.shrinkwrap.api.spec.WebArchive;
@@ -52,6 +53,8 @@ public class PublicKeyLocationPropertyTestCase {
     private static final String DEPLOYMENT_KEY_FROM_FILE = "deployment-obtaining-key-from-file";
     private static final String DEPLOYMENT_KEY_FROM_FILE_INVALID = "deployment-obtaining-key-from-file-invalid";
 
+    private static final int KEY_SERVER_PORT = Ports.reserve("key-server");
+
     private static Undertow server;
 
     private static RsaKeyTool keyTool;
@@ -61,7 +64,7 @@ public class PublicKeyLocationPropertyTestCase {
         keyTool = RsaKeyTool.newKeyTool(getFileFromResources("pki/RS256/key.private.pkcs8.pem"));
 
         server = Undertow.builder()
-                .addHttpListener(8123, "localhost")
+                .addHttpListener(KEY_SERVER_PORT, "localhost")
                 .setHandler(exchange -> {
                     exchange.getResponseHeaders().put(Headers.CONTENT_TYPE, "text/plain");
                     exchange.getResponseSender()
@@ -78,7 +81,7 @@ public class PublicKeyLocationPropertyTestCase {
 
     @Deployment(name = DEPLOYMENT_KEY_FROM_HTTP)
     public static WebArchive createDeploymentObtainingKeyFromHttp() {
-        return initDeployment("http://localhost:8123/",
+        return initDeployment("http://localhost:" + KEY_SERVER_PORT + "/",
                 DEPLOYMENT_KEY_FROM_HTTP + PublicKeyLocationPropertyTestCase.class.getSimpleName() + ".war");
     }
 

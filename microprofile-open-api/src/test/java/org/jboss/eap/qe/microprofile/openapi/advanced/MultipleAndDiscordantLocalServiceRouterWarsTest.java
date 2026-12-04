@@ -42,6 +42,7 @@ import org.jboss.eap.qe.microprofile.tooling.server.configuration.arquillian.Arq
 import org.jboss.eap.qe.microprofile.tooling.server.configuration.arquillian.MicroProfileServerSetupTask;
 import org.jboss.eap.qe.microprofile.tooling.server.configuration.creaper.ManagementClientProvider;
 import org.jboss.eap.qe.microprofile.tooling.server.configuration.deployment.ConfigurationUtil;
+import org.jboss.eap.qe.microprofile.tooling.server.configuration.ports.Ports;
 import org.jboss.eap.qe.microprofile.tooling.server.log.LogChecker;
 import org.jboss.eap.qe.microprofile.tooling.server.log.ModelNodeLogChecker;
 import org.jboss.shrinkwrap.api.Archive;
@@ -70,7 +71,7 @@ public class MultipleAndDiscordantLocalServiceRouterWarsTest {
 
     private static final String PROVIDER_DEPLOYMENT_NAME = "serviceProviderDeployment";
     private static final String SERVICE_PROVIDER_HOST = "service-provider";
-    private static final int SERVICE_PROVIDER_PORT = 8081;
+    private static final int SERVICE_PROVIDER_PORT = Ports.reserve("service-provider");
     private static final String ROUTER_DEPLOYMENT_NAME = "localServicesRouterDeployment";
     private static final String ANOTHER_ROUTER_DEPLOYMENT_NAME = "anotherLocalServicesRouterDeployment";
     private static final String CONFIGURATION_TEMPLATE = "mp.openapi.scan.exclude.packages=org.jboss.eap.qe.microprofile.openapi.apps.routing.router.rest.routed"

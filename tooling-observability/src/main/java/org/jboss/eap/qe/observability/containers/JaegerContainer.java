@@ -13,6 +13,7 @@ import java.net.Socket;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
+import org.jboss.eap.qe.microprofile.tooling.server.configuration.ports.Ports;
 import org.jboss.eap.qe.observability.jaeger.model.JaegerResponse;
 import org.jboss.eap.qe.observability.jaeger.model.JaegerTrace;
 import org.jboss.eap.qe.ts.common.docker.Docker;
@@ -23,34 +24,35 @@ import org.jboss.eap.qe.ts.common.docker.Docker;
 public class JaegerContainer {
     private static JaegerContainer INSTANCE = null;
     public static final int DOCKER_CONTAINER_PORT_JAEGER_QUERY = 16686;
-    public static final int DOCKER_HOST_PORT_JAEGER_QUERY = DOCKER_CONTAINER_PORT_JAEGER_QUERY;
     public static final int DOCKER_CONTAINER_PORT_JAEGER_OTLP = OpenTelemetryCollectorContainer.DEFAULT_OTLP_GRPC_PORT;
-    public static final int DOCKER_HOST_PORT_JAEGER_OTLP = DOCKER_CONTAINER_PORT_JAEGER_OTLP - 100;
+    private final int hostPortJaegerQuery;
     private String jaegerEndpoint;
 
     private final Docker jaeger;
 
     private JaegerContainer() {
+        hostPortJaegerQuery = Ports.reserve("jaeger-query");
         jaeger = new Docker.Builder("jaeger", "quay.io/jaegertracing/all-in-one:1.58")
                 .setContainerReadyCondition(() -> {
                     try {
-                        new Socket("127.0.0.1", 16686).close();
+                        new Socket("127.0.0.1", hostPortJaegerQuery).close();
                         return true;
                     } catch (IOException e) {
                         return false;
                     }
                 })
                 .setContainerReadyTimeout(3, TimeUnit.MINUTES)
-                .withPortMapping("5775:5775/udp")
-                .withPortMapping("6831:6831/udp")
-                .withPortMapping("6832:6832/udp")
-                .withPortMapping("5778:5778")
-                .withPortMapping("14250:14250")
-                .withPortMapping("14267:14267")
-                .withPortMapping("14268:14268")
-                .withPortMapping("9411:9411")
-                .withPortMapping(String.format("%s:%s", DOCKER_HOST_PORT_JAEGER_QUERY, DOCKER_CONTAINER_PORT_JAEGER_QUERY))
-                .withPortMapping(String.format("%s:%s", DOCKER_HOST_PORT_JAEGER_OTLP, DOCKER_CONTAINER_PORT_JAEGER_OTLP))
+                .withPortMapping(Ports.reserve("jaeger-agent-compact") + ":5775/udp")
+                .withPortMapping(Ports.reserve("jaeger-agent-thrift-compact") + ":6831/udp")
+                .withPortMapping(Ports.reserve("jaeger-agent-thrift-binary") + ":6832/udp")
+                .withPortMapping(Ports.reserve("jaeger-agent-configs") + ":5778")
+                .withPortMapping(Ports.reserve("jaeger-collector-grpc") + ":14250")
+                .withPortMapping(Ports.reserve("jaeger-collector-tchannel") + ":14267")
+                .withPortMapping(Ports.reserve("jaeger-collector-http") + ":14268")
+                .withPortMapping(Ports.reserve("jaeger-zipkin") + ":9411")
+                .withPortMapping(String.format("%s:%s", hostPortJaegerQuery, DOCKER_CONTAINER_PORT_JAEGER_QUERY))
+                .withPortMapping(
+                        String.format("%s:%s", Ports.reserve("jaeger-otlp"), DOCKER_CONTAINER_PORT_JAEGER_OTLP))
                 .withEnvVar("JAEGER_DISABLED", "true")
                 .withEnvVar("COLLECTOR_OTLP_ENABLED", "false")
                 .build();
@@ -71,7 +73,7 @@ public class JaegerContainer {
         } catch (Exception e) {
             throw new IllegalStateException("Starting the Jaeger container failed: " + e);
         }
-        jaegerEndpoint = "http://localhost:" + DOCKER_HOST_PORT_JAEGER_QUERY;
+        jaegerEndpoint = "http://localhost:" + hostPortJaegerQuery;
     }
 
     public synchronized void stop() {

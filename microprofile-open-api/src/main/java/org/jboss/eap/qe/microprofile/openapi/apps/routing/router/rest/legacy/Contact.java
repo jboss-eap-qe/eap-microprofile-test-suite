@@ -10,10 +10,11 @@ import jakarta.ws.rs.core.MediaType;
 @Path("/contact/{id}")
 @RequestScoped
 public class Contact {
-    private final String id;
 
-    public Contact(@PathParam("id") String id) {
-        this.id = id;
+    @PathParam("id")
+    private String id;
+
+    public Contact() {
     }
 
     @Path("details")

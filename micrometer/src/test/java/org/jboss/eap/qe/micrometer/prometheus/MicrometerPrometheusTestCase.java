@@ -53,9 +53,10 @@ public class MicrometerPrometheusTestCase {
 
     private static boolean serverTypeCheck() {
         String manifectArtifactId = System.getProperty("channel-manifest.artifactId");
+        String jbossDist = System.getProperty("jboss.dist");
         // standard distribution
-        return (System.getProperty("ts.bootable") == null
-                && Paths.get(System.getProperty("jboss.dist")).getFileName().toString().toLowerCase().contains("eap")) ||
+        return (System.getProperty("ts.bootable") == null && jbossDist != null
+                && Paths.get(jbossDist).getFileName().toString().toLowerCase().contains("eap")) ||
         // bootable jar distribution
                 (System.getProperty("ts.bootable") != null && manifectArtifactId != null
                         && manifectArtifactId.toLowerCase().contains("eap"));

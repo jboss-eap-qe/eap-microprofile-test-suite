@@ -20,6 +20,7 @@ import org.jboss.eap.qe.microprofile.jwt.testapp.jaxrs.JaxRsTestApplication;
 import org.jboss.eap.qe.microprofile.jwt.testapp.jaxrs.SecuredJaxRsEndpoint;
 import org.jboss.eap.qe.microprofile.tooling.server.configuration.ConfigurationException;
 import org.jboss.eap.qe.microprofile.tooling.server.configuration.creaper.ManagementClientProvider;
+import org.jboss.eap.qe.microprofile.tooling.server.configuration.ports.Ports;
 import org.jboss.eap.qe.microprofile.tooling.server.log.LogChecker;
 import org.jboss.eap.qe.microprofile.tooling.server.log.ModelNodeLogChecker;
 import org.jboss.eap.qe.ts.common.docker.Docker;
@@ -62,7 +63,7 @@ public class KeycloakIntegrationHighLevelScenarioTest {
 
     private static final String DEPLOYMENT_3_NAME = "deployment3";
 
-    private static final int KEYCLOAK_EXPOSED_HTTP_PORT = 8179;
+    private static final int KEYCLOAK_EXPOSED_HTTP_PORT = Ports.reserve("keycloak-http");
 
     private static final String KEYCLOAK_ADMIN_USERNAME = "admin";
     private static final String KEYCLOAK_ADMIN_PASSWORD = "password";
@@ -149,16 +150,16 @@ public class KeycloakIntegrationHighLevelScenarioTest {
     }
 
     private static Archive<?> createDeployment(final String deploymentName, final String realmName) {
-        //visit http://localhost:8179/auth/realms/foobar/.well-known/openid-configuration with running keycloak for values
-        final String mpProperties = "mp.jwt.verify.publickey.location=http://localhost:8179/realms/%1$s/protocol/openid-connect/certs%n"
+        //visit http://localhost:<port>/auth/realms/foobar/.well-known/openid-configuration with running keycloak for values
+        final String mpProperties = "mp.jwt.verify.publickey.location=http://localhost:%2$d/realms/%1$s/protocol/openid-connect/certs%n"
                 +
-                "mp.jwt.verify.issuer=http://localhost:8179/realms/%1$s";
+                "mp.jwt.verify.issuer=http://localhost:%2$d/realms/%1$s";
 
         return ShrinkWrap.create(WebArchive.class, deploymentName + ".war")
                 .addClass(SecuredJaxRsEndpoint.class)
                 .addClass(JaxRsTestApplication.class)
                 .addAsManifestResource(
-                        new StringAsset(String.format(mpProperties, realmName)),
+                        new StringAsset(String.format(mpProperties, realmName, KEYCLOAK_EXPOSED_HTTP_PORT)),
                         "microprofile-config.properties");
     }
 
@@ -258,6 +259,10 @@ public class KeycloakIntegrationHighLevelScenarioTest {
         try {
             URL url = new URL("http://" + KEYCLOAK_INSTANCE_HOSTNAME + ":" + port + "/health/ready");
             HttpURLConnection connection = (HttpURLConnection) url.openConnection();
+            // a port forwarder (e.g. podman) accepts connections before Keycloak is listening and then never answers,
+            // without timeouts the very first attempt would block forever instead of being retried
+            connection.setConnectTimeout(5000);
+            connection.setReadTimeout(5000);
             connection.setRequestMethod("GET");
 
             boolean ready = connection.getResponseCode() == HttpURLConnection.HTTP_OK;

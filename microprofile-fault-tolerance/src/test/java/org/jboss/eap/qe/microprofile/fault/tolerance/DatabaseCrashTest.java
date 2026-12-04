@@ -24,6 +24,7 @@ import org.jboss.eap.qe.microprofile.common.setuptasks.MicroProfileFaultToleranc
 import org.jboss.eap.qe.microprofile.fault.tolerance.deployments.database.DatabaseService;
 import org.jboss.eap.qe.microprofile.fault.tolerance.deployments.database.DatabaseServlet;
 import org.jboss.eap.qe.microprofile.tooling.server.configuration.deployment.ConfigurationUtil;
+import org.jboss.eap.qe.microprofile.tooling.server.configuration.ports.Ports;
 import org.jboss.eap.qe.ts.common.docker.Docker;
 import org.jboss.eap.qe.ts.common.docker.junit.DockerRequiredTests;
 import org.jboss.shrinkwrap.api.ShrinkWrap;
@@ -53,6 +54,7 @@ public class DatabaseCrashTest {
     private static final String POSTGRESQL_USER = "user";
     private static final String POSTGRESQL_PASSWORD = "pass";
     private static final String POSTGRESQL_DATABASE = "test-database";
+    private static final int POSTGRESQL_PORT = Ports.reserve("postgresql");
 
     private static Docker postgresDB = null;
     private static File postgresDataDir = null;
@@ -69,7 +71,8 @@ public class DatabaseCrashTest {
         String postgresDS = "<datasources xmlns=\"http://www.jboss.org/ironjacamar/schema\">\n" +
                 "    <datasource jndi-name=\"java:jboss/datasources/PostgresDS\" pool-name=\"exampleDS\">\n" +
                 "        <driver>DatabaseServlet.war_org.postgresql.Driver_42_2</driver>\n" +
-                "        <connection-url>jdbc:postgresql://127.0.0.1:5432/" + POSTGRESQL_DATABASE + "</connection-url>\n" +
+                "        <connection-url>jdbc:postgresql://127.0.0.1:" + POSTGRESQL_PORT + "/" + POSTGRESQL_DATABASE
+                + "</connection-url>\n" +
                 "        <security>\n" +
                 "            <user-name>" + POSTGRESQL_USER + "</user-name>\n" +
                 "            <password>" + POSTGRESQL_PASSWORD + "</password>\n" +
@@ -103,23 +106,32 @@ public class DatabaseCrashTest {
         java.nio.file.Files.setPosixFilePermissions(Path.of(postgresDataDir.toURI()),
                 PosixFilePermissions.fromString("rwxrwxrwx"));
 
-        // https://github.com/sclorg/postgresql-container/tree/generated/13
-        postgresDB = new Docker.Builder("postgres", "quay.io/centos7/postgresql-13-centos7:centos7")
+        // https://github.com/sclorg/postgresql-container/tree/master/13 (multi-arch image, the centos7 one is amd64 only)
+        postgresDB = new Docker.Builder("postgres", "quay.io/sclorg/postgresql-13-c9s:latest")
                 .setContainerReadyCondition(() -> {
-                    // checking port 5432 is not an option as PostgreSQL opens it before it's ready when started for the 1st time
+                    // checking the port is not an option as PostgreSQL opens it before it's ready when started for the 1st time
                     // thus try to create JDBC connection directly
                     Properties props = new Properties();
                     props.setProperty("user", POSTGRESQL_USER);
                     props.setProperty("password", POSTGRESQL_PASSWORD);
+                    // a port forwarder (e.g. podman) accepts connections before PostgreSQL is listening and never answers
+                    // the driver's SSL request, so the driver would wait forever instead of failing the attempt
+                    props.setProperty("sslmode", "disable");
+                    props.setProperty("connectTimeout", "5");
+                    props.setProperty("loginTimeout", "5");
+                    props.setProperty("socketTimeout", "5");
                     try {
-                        DriverManager.getConnection("jdbc:postgresql://127.0.0.1:5432/" + POSTGRESQL_DATABASE, props).close();
+                        DriverManager
+                                .getConnection("jdbc:postgresql://127.0.0.1:" + POSTGRESQL_PORT + "/" + POSTGRESQL_DATABASE,
+                                        props)
+                                .close();
                         return true;
                     } catch (SQLException ex) {
                         return false;
                     }
                 })
                 .setContainerReadyTimeout(3, TimeUnit.MINUTES)
-                .withPortMapping("5432:5432")
+                .withPortMapping(POSTGRESQL_PORT + ":5432")
                 .withEnvVar("POSTGRESQL_DATABASE", POSTGRESQL_DATABASE) // creates POSTGRESQL_DATABASE database after 1st start
                 .withEnvVar("POSTGRESQL_USER", POSTGRESQL_USER)
                 .withEnvVar("POSTGRESQL_PASSWORD", POSTGRESQL_PASSWORD)
@@ -166,8 +178,8 @@ public class DatabaseCrashTest {
 
         postgresDB.start();
 
-        // get returned correctly
-        Awaitility.await().atMost(Duration.TEN_SECONDS)
+        // get returned correctly, PostgreSQL needs to recover from the kill first, which is slow when the machine is busy
+        Awaitility.await().atMost(Duration.ONE_MINUTE)
                 .until(() -> {
                     String response = retryCall.get();
                     return response.contains("New record inserted.");
