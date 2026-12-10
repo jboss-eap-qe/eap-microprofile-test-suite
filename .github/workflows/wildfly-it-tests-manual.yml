@@ -33,7 +33,7 @@ jobs:
       - name: Checkout eap-microprofile-test-suite
         uses: actions/checkout@v4
       - name: Set up JDK ${{ matrix.java-distribution }} ${{ matrix.java-version }}
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           java-version: ${{ matrix.java-version }}
           distribution: ${{ matrix.java-distribution }}
@@ -46,7 +46,7 @@ jobs:
           path: 'local-wildfly'
         if: ${{ inputs.build-wildFly == true }}
       - name: Build WildFly
-        run: cd local-wildfly ; mvn clean install -DskipTests --batch-mode; cd ..
+        run: cd local-wildfly ; mvn clean install -DskipTests --batch-mode -Daether.dependencyCollector.impl=bf ; cd ..
         if: ${{ inputs.build-wildFly == true }}
       - name: Set the value for the ENV VAR that stores the WildFly version
         run: |
@@ -62,7 +62,7 @@ jobs:
         if: ${{ inputs.build-wildFly == true }}
       - name: Build and run integration tests (${{ matrix.java-distribution }} ${{ matrix.java-version }}) against latest WildFly, on ${{ matrix.os }}
         if: ${{ matrix.os  == 'ubuntu-latest' }}
-        run: mvn clean verify --batch-mode -fae  ${{ env.MAVEN_ARGS_WILDFLY_DIST_LOCATION }} ${{ env.MAVEN_ARGS_WILDFLY_DIST_VERSION }}
+        run: mvn clean verify -T 1.5C --batch-mode -fae -Daether.dependencyCollector.impl=bf ${{ env.MAVEN_ARGS_WILDFLY_DIST_LOCATION }} ${{ env.MAVEN_ARGS_WILDFLY_DIST_VERSION }}
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

@@ -64,6 +64,9 @@ public class DockerTest {
             URL url = new URL("http://" + DEFAULT_SERVER_BIND_ADDRESS + ":" + port);
 
             HttpURLConnection connection = (HttpURLConnection) url.openConnection();
+            // a port forwarder (e.g. podman) accepts connections before the server is listening and then never answers
+            connection.setConnectTimeout(5000);
+            connection.setReadTimeout(5000);
             connection.setRequestMethod("GET");
 
             return connection.getResponseCode() == HttpStatus.SC_OK;

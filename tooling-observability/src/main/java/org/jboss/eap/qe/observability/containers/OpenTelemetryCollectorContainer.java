@@ -21,6 +21,7 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
+import org.jboss.eap.qe.microprofile.tooling.server.configuration.ports.Ports;
 import org.jboss.eap.qe.observability.jaeger.model.JaegerTrace;
 import org.jboss.eap.qe.observability.prometheus.model.PrometheusMetric;
 import org.jboss.eap.qe.ts.common.docker.Docker;
@@ -34,7 +35,8 @@ import org.jboss.eap.qe.ts.common.docker.Docker;
  * {@link OpenTelemetryCollectorContainer#start()}, {@link OpenTelemetryCollectorContainer#stop()},
  * {@link OpenTelemetryCollectorContainer#dispose()} etc. must be used accordingly.
  *
- * Instances cannot be used simultaneously, since ports and general config are unique.
+ * Instances cannot be used simultaneously, since the host ports are unique per JVM. The host ports are allocated
+ * dynamically (see {@link Ports}) so that several test modules can run their own collector in parallel.
  */
 public class OpenTelemetryCollectorContainer {
     private static OpenTelemetryCollectorContainer INSTANCE = null;
@@ -42,21 +44,23 @@ public class OpenTelemetryCollectorContainer {
 
     public static final int DEFAULT_OTLP_GRPC_PORT = 4317;
     public static final int DOCKER_CONTAINER_OTLP_GRPC_PORT = DEFAULT_OTLP_GRPC_PORT;
-    public static final int DOCKER_HOST_OTLP_GRPC_PORT = DEFAULT_OTLP_GRPC_PORT + 100;
     public static final int DEFAULT_OTLP_HTTP_PORT = 4318;
     public static final int DOCKER_CONTAINER_OTLP_HTTP_PORT = DEFAULT_OTLP_HTTP_PORT;
-    public static final int DOCKER_HOST_OTLP_HTTP_PORT = DEFAULT_OTLP_HTTP_PORT + 100;
-    public static final int PROMETHEUS_PORT = 49152;
-    public static final int HEALTH_CHECK_PORT = 13133;
+    public static final int DOCKER_CONTAINER_PROMETHEUS_PORT = 49152;
+    public static final int DOCKER_CONTAINER_HEALTH_CHECK_PORT = 13133;
     private static final String OTEL_CONFIG_DIR_NAME = "otelcol-contrib";
     private static final String OTEL_CONFIG_FILE_NAME = "config.yaml";
-    public static final String OTEL_COLLECTOR_CONFIG_LOCAL_PATH = Paths.get(System.getProperty("user.home"),
-            OTEL_CONFIG_DIR_NAME, OTEL_CONFIG_FILE_NAME).toAbsolutePath().toString();
+    private static final Path OTEL_COLLECTOR_CONFIG_LOCAL_DIR = Paths.get(System.getProperty("user.home"),
+            OTEL_CONFIG_DIR_NAME).toAbsolutePath();
     public static final String OTEL_COLLECTOR_CONFIG_CONTAINER_BASE_PATH = Paths.get("/etc",
             OTEL_CONFIG_DIR_NAME).toString();
     public static final String OTEL_COLLECTOR_CONFIG_CONTAINER_FILE_PATH = OTEL_COLLECTOR_CONFIG_CONTAINER_BASE_PATH + "/"
             + OTEL_CONFIG_FILE_NAME;
 
+    private final int hostOtlpGrpcPort;
+    private final int hostOtlpHttpPort;
+    private final int hostPrometheusPort;
+    private final int hostHealthCheckPort;
     private String otlpGrpcEndpoint;
     private String otlpHttpEndpoint;
     private String prometheusUrl;
@@ -71,14 +75,17 @@ public class OpenTelemetryCollectorContainer {
                     "Test error, can't find the \"otel-collector-config.yaml\" resource in the classpath");
         }
         try {
-            tempFile = new File(OTEL_COLLECTOR_CONFIG_LOCAL_PATH);
-            localPath = tempFile.toPath();
-            Files.deleteIfExists(localPath);
-            Files.createDirectories(tempFile.getParentFile().toPath());
+            // a private copy per instance, so that collectors started by parallel test runs don't overwrite each other's config
+            Files.createDirectories(OTEL_COLLECTOR_CONFIG_LOCAL_DIR);
+            localPath = Files.createTempFile(OTEL_COLLECTOR_CONFIG_LOCAL_DIR, "config-", ".yaml");
+            tempFile = localPath.toFile();
+            tempFile.deleteOnExit();
             Files.copy(
                     resourceAsStream,
-                    tempFile.toPath(),
+                    localPath,
                     StandardCopyOption.REPLACE_EXISTING);
+            // the collector runs as a different user inside of the container, the file must be world readable
+            tempFile.setReadable(true, false);
         } catch (IOException e) {
             throw new IllegalStateException("Test error, cannot create a copy of the OTel config file: " + e);
         }
@@ -86,11 +93,15 @@ public class OpenTelemetryCollectorContainer {
     }
 
     private OpenTelemetryCollectorContainer() {
+        hostOtlpGrpcPort = Ports.reserve("otel-collector-otlp-grpc");
+        hostOtlpHttpPort = Ports.reserve("otel-collector-otlp-http");
+        hostPrometheusPort = Ports.reserve("otel-collector-prometheus");
+        hostHealthCheckPort = Ports.reserve("otel-collector-health-check");
         otelCollectorContainer = new Docker.Builder("otel-collector",
                 "ghcr.io/open-telemetry/opentelemetry-collector-releases/opentelemetry-collector-contrib:0.115.1")
                 .setContainerReadyCondition(() -> {
                     try {
-                        new Socket("127.0.0.1", HEALTH_CHECK_PORT).close();
+                        new Socket("127.0.0.1", hostHealthCheckPort).close();
                         return true;
                     } catch (IOException e) {
                         return false;
@@ -100,10 +111,10 @@ public class OpenTelemetryCollectorContainer {
                 .withVolumeMount(String.format("%s:%s:Z",
                         getLocalOtelCollectorConfigYamlAbsolutePath(),
                         OTEL_COLLECTOR_CONFIG_CONTAINER_FILE_PATH))
-                .withPortMapping(String.format("%s:%s", DOCKER_HOST_OTLP_GRPC_PORT, DOCKER_CONTAINER_OTLP_GRPC_PORT))
-                .withPortMapping(String.format("%s:%s", DOCKER_HOST_OTLP_HTTP_PORT, DOCKER_CONTAINER_OTLP_HTTP_PORT))
-                .withPortMapping(String.format("%1$s:%1$s", HEALTH_CHECK_PORT))
-                .withPortMapping(String.format("%1$s:%1$s", PROMETHEUS_PORT))
+                .withPortMapping(String.format("%s:%s", hostOtlpGrpcPort, DOCKER_CONTAINER_OTLP_GRPC_PORT))
+                .withPortMapping(String.format("%s:%s", hostOtlpHttpPort, DOCKER_CONTAINER_OTLP_HTTP_PORT))
+                .withPortMapping(String.format("%s:%s", hostHealthCheckPort, DOCKER_CONTAINER_HEALTH_CHECK_PORT))
+                .withPortMapping(String.format("%s:%s", hostPrometheusPort, DOCKER_CONTAINER_PROMETHEUS_PORT))
                 .build();
     }
 
@@ -173,9 +184,9 @@ public class OpenTelemetryCollectorContainer {
         } catch (Exception e) {
             throw new IllegalStateException("Starting the OTel container failed: " + e, e);
         }
-        otlpGrpcEndpoint = "http://localhost:" + DOCKER_HOST_OTLP_GRPC_PORT;
-        otlpHttpEndpoint = "http://localhost:" + DOCKER_HOST_OTLP_HTTP_PORT;
-        prometheusUrl = "http://localhost:" + PROMETHEUS_PORT + "/metrics";
+        otlpGrpcEndpoint = "http://localhost:" + hostOtlpGrpcPort;
+        otlpHttpEndpoint = "http://localhost:" + hostOtlpHttpPort;
+        prometheusUrl = "http://localhost:" + hostPrometheusPort + "/metrics";
     }
 
     public synchronized void stop() {

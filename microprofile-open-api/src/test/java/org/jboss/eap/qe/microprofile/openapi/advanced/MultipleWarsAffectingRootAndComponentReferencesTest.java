@@ -52,6 +52,7 @@ import org.jboss.eap.qe.microprofile.tooling.server.configuration.ConfigurationE
 import org.jboss.eap.qe.microprofile.tooling.server.configuration.arquillian.MicroProfileServerSetupTask;
 import org.jboss.eap.qe.microprofile.tooling.server.configuration.creaper.ManagementClientProvider;
 import org.jboss.eap.qe.microprofile.tooling.server.configuration.deployment.ConfigurationUtil;
+import org.jboss.eap.qe.microprofile.tooling.server.configuration.ports.Ports;
 import org.jboss.shrinkwrap.api.Archive;
 import org.jboss.shrinkwrap.api.ShrinkWrap;
 import org.jboss.shrinkwrap.api.asset.StringAsset;
@@ -85,7 +86,7 @@ public class MultipleWarsAffectingRootAndComponentReferencesTest {
 
     private static final String PROVIDER_DEPLOYMENT_NAME = "serviceProviderDeployment";
     private static final String SERVICE_PROVIDER_HOST = "service-provider";
-    private static final int SERVICE_PROVIDER_PORT = 8081;
+    private static final int SERVICE_PROVIDER_PORT = Ports.reserve("service-provider");
     private static final String ROUTER_DEPLOYMENT_NAME = "localServicesRouterDeployment";
     private final static String ANOTHER_ROUTER_DEPLOYMENT_NAME = "anotherLocalServicesRouterDeployment";
     private final static String CONFIGURATION_TEMPLATE = "mp.openapi.scan.exclude.packages=%s"

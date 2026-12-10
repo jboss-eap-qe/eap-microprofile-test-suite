@@ -5,7 +5,6 @@ import static org.hamcrest.Matchers.containsString;
 import java.io.IOException;
 import java.net.MalformedURLException;
 import java.net.URISyntaxException;
-import java.net.URL;
 import java.util.Map;
 
 import org.jboss.arquillian.container.test.api.RunAsClient;
@@ -67,7 +66,7 @@ public class ProcessingRulesWithUnresolvedConflictsTest extends ProcessingRulesT
         try {
             final String element = "externalDocs";
             final ValidatableResponse openApiResponse = MicroProfileOpenApiTestUtils.getGeneratedOpenApi(
-                    new URL("http://localhost:8080/openapi"))
+                    openApiUrl())
                     .body(containsString(element + ":"));
             final String responseContent = openApiResponse.extract().asString();
             Map<String, Object> externalDocs = MicroProfileOpenApiTestUtils.getGeneratedRootElement(responseContent,
@@ -104,7 +103,7 @@ public class ProcessingRulesWithUnresolvedConflictsTest extends ProcessingRulesT
         try {
             final String element = "externalDocs";
             final ValidatableResponse openApiResponse = MicroProfileOpenApiTestUtils.getGeneratedOpenApi(
-                    new URL("http://localhost:8080/openapi"))
+                    openApiUrl())
                     .body(containsString(element + ":"));
             final String responseContent = openApiResponse.extract().asString();
             Map<String, Object> externalDocs = MicroProfileOpenApiTestUtils.getGeneratedRootElement(responseContent,
@@ -140,7 +139,7 @@ public class ProcessingRulesWithUnresolvedConflictsTest extends ProcessingRulesT
             deployer.deploy(PROGRAMMATICALLY_MODELED_ROUTER_DEPLOYMENT_NAME);
             try {
                 final ValidatableResponse openApiResponse = MicroProfileOpenApiTestUtils.getGeneratedOpenApi(
-                        new URL("http://localhost:8080/openapi"))
+                        openApiUrl())
                         .body(containsString(element + ":"));
                 final String responseContent = openApiResponse.extract().asString();
                 Map<String, Object> externalDocs = MicroProfileOpenApiTestUtils.getGeneratedRootElement(responseContent,
@@ -156,7 +155,7 @@ public class ProcessingRulesWithUnresolvedConflictsTest extends ProcessingRulesT
             } finally {
                 deployer.undeploy(PROGRAMMATICALLY_MODELED_ROUTER_DEPLOYMENT_NAME);
                 final ValidatableResponse openApiResponse = MicroProfileOpenApiTestUtils.getGeneratedOpenApi(
-                        new URL("http://localhost:8080/openapi"))
+                        openApiUrl())
                         .body(containsString(element + ":"));
                 final String responseContent = openApiResponse.extract().asString();
                 Map<String, Object> externalDocs = MicroProfileOpenApiTestUtils.getGeneratedRootElement(responseContent,

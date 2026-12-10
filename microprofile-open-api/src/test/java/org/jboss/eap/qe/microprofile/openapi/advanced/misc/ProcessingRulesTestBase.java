@@ -3,6 +3,7 @@ package org.jboss.eap.qe.microprofile.openapi.advanced.misc;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.URL;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -72,6 +73,18 @@ public class ProcessingRulesTestBase {
     @ArquillianResource
     protected Deployer deployer;
 
+    /**
+     * @return The URL of the {@code /openapi} endpoint of the server under test, using the HTTP port the server is
+     *         actually bound to
+     */
+    protected static URL openApiUrl() {
+        try (OnlineManagementClient client = ManagementClientProvider.onlineStandalone()) {
+            return new URL("http", "localhost", OpenApiServerConfiguration.getHTTPPort(client), "/openapi");
+        } catch (ConfigurationException | ManagementClientRelatedException | IOException e) {
+            throw new IllegalStateException("Cannot determine the server HTTP port", e);
+        }
+    }
+
     static String buildStaticallyGeneratedRouterDeploymentMicroProfileConfigProperties()
             throws ConfigurationException, IOException, ManagementClientRelatedException {
         try (OnlineManagementClient client = ManagementClientProvider.onlineStandalone()) {
@@ -80,7 +93,7 @@ public class ProcessingRulesTestBase {
             final InetAddress address = new InetSocketAddress(configuredHttpHost, configuredHttpPort).getAddress();
             return String.format(STATICALLY_GENERATED_ROUTER_CONFIGURATION_TEMPLATE,
                     address.getCanonicalHostName(),
-                    8080);
+                    configuredHttpPort);
         }
     }
 
@@ -92,7 +105,7 @@ public class ProcessingRulesTestBase {
             final InetAddress address = new InetSocketAddress(configuredHttpHost, configuredHttpPort).getAddress();
             return String.format(PROGRAMMATICALLY_MODELED_ROUTER_CONFIGURATION_TEMPLATE,
                     address.getCanonicalHostName(),
-                    8080,
+                    configuredHttpPort,
                     openApiModelReader,
                     openApiFilter);
         }

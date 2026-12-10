@@ -62,6 +62,33 @@ or
 ./mvnw clean verify
 ```
 
+### Run modules in parallel
+Test modules can be built and tested in parallel, e.g. `./mvnw clean verify -T 4`, also with the bootable jar profile
+(`-Dts.bootable`).
+Every Maven module runs its tests in its own JVM, starts its own server (and Docker containers), so they must not share
+ports. By default (`-Dts.dynamic.ports` is `true`) the test suite picks free ports instead of the hardcoded ones from
+`arquillian.xml`:
+* the management and HTTP(S) ports of the Arquillian containers are replaced by free ports before the containers
+  are created, `allowConnectingToRunningServer` is switched off (a port clash fails the run instead of silently using
+  another module's server) and `port-offset` is dropped,
+* tests and tooling that need other ports (Docker containers, embedded servers, ...) reserve them with
+  `org.jboss.eap.qe.microprofile.tooling.server.configuration.ports.Ports`, e.g.
+  `private static final int KEYCLOAK_PORT = Ports.reserve("keycloak-http");`
+
+Do not use hardcoded ports in new tests. Every `Ports.reserve(label)` call returns a new port, so test classes never get
+the same one; keep the port in a field if it is needed more than once. The label only describes what the port is for.
+A port stays reserved until the test JVM ends, it is not given back when the test class finishes.
+
+A port is reserved by a lock file per port in the `ts-ports` directory under `${java.io.tmpdir}` of the Maven process
+(override the parent directory with `-Dts.ports.lock.dir`). Test JVMs, of one `mvn -T` build or of separate Maven
+processes using the same directory, never get the same port. The lock is dropped when the test JVM exits, also when it
+crashes, and the lock file tells who held the port (`pid`, working directory and label); the files themselves are
+harmless and can be deleted. The reservation does not bind the port, so it only protects against other test suite JVMs,
+not against unrelated programs which take the port before the test uses it.
+
+Use `-Dts.dynamic.ports=false` to get the fixed ports back, which is needed for "Run one module against running
+server" below. Do not run Maven modules in parallel then, as they use the same ports again.
+
 ### Bootable Jar
 You might want to use profile `bootablejar.profile` (activation property `ts.bootable`) to test with bootable jar.
 In case you need to provide a channel manifest for testing with bootable jar, use properties `channel-manifest.*`, e.g.:
@@ -94,14 +121,14 @@ or
 ```
 
 ## Run one module against running server
-The test suite can be used to execute against a running instance of WildFly or EAP, just start the server in advance 
-and type:
+The test suite can be used to execute against a running instance of WildFly or EAP, just start the server in advance
+and type (dynamic ports must be switched off, otherwise the tests start their own server on free ports):
 ```shell
-mvn clean verify -pl microprofile-health -am
+mvn clean verify -pl microprofile-health -am -Dts.dynamic.ports=false
 ```
 or
 ```shell
-./mvnw clean verify -pl microprofile-health -am
+./mvnw clean verify -pl microprofile-health -am -Dts.dynamic.ports=false
 ```
 Please note `allowConnectingToRunningServer` property in `arquillian.xml`, which is the feature that supports this very 
 use case.
